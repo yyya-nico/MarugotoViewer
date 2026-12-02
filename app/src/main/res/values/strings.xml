@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">まるごとビューア</string>
+    <string name="settings">設定</string>
+    <string name="pin_off">表示固定 オフ</string>
+    <string name="pin_on">表示固定 オン</string>
+    <string name="retry">再接続</string>
+    <string name="playing_audio">音声再生中</string>
+    <string name="no_program_info">番組情報なし</string>
+    <string name="connecting">KonomiTVに接続しています…</string>
+    <string name="reconnecting">配信に再接続しています…</string>
+    <string name="playback_failed">配信を再生できませんでした。</string>
+    <string name="network_failed">KonomiTVに接続できません。IPアドレスとポート番号を確認してください。</string>
+    <string name="hls_missing">まるごとchの配信が見つかりません。KonomiTVのHLS対応と地デジのチャンネル設定を確認してください。</string>
+    <string name="hls_unavailable">サーバーがまるごとchの配信を開始できませんでした。</string>
+    <string name="settings_title">KonomiTVの接続設定</string>
+    <string name="ip_label">IPアドレス</string>
+    <string name="port_label">ポート番号</string>
+    <string name="quality_label">画質</string>
+    <string name="start_watching">視聴を開始</string>
+    <string name="save">保存</string>
+    <string name="cancel">キャンセル</string>
+    <string name="invalid_ip">IPv4アドレスを入力してください。</string>
+    <string name="invalid_port">1〜65535のポート番号を入力してください。</string>
+</resources>
