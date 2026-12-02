@@ -13,6 +13,7 @@ import javax.net.ssl.HttpsURLConnection
 internal data class GuideChannel(
     val id: String,
     val renditionName: String,
+    val remoconId: Int?,
     val present: GuideProgram?,
     val following: GuideProgram?,
 ) {
@@ -70,6 +71,7 @@ internal object ProgramGuide {
             GuideChannel(
                 id = id,
                 renditionName = "$escapedName ($number)",
+                remoconId = channel.optInt("remocon_id").takeIf { it > 0 },
                 present = readProgram(channel.optJSONObject("program_present")),
                 following = readProgram(channel.optJSONObject("program_following")),
             )

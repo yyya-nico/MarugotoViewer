@@ -11,7 +11,7 @@ class ProgramGuideTest {
         val guide = ProgramGuide.parse(
             """
             {"GR":[
-              {"id":"NID20-SID2","name":"局B","channel_number":"021"},
+              {"id":"NID20-SID2","name":"局B","channel_number":"021","remocon_id":10},
               {"id":"NID10-SID2","name":"サブ","channel_number":"012","is_subchannel":true},
               {"id":"NID10-SID3","name":"ラジオ","channel_number":"013","is_radiochannel":true},
               {"id":"NID10-SID4","name":"対象外","channel_number":"014","is_watchable":false},
@@ -22,6 +22,8 @@ class ProgramGuideTest {
         assertEquals(setOf("局B (021)", "局”A 東京 (011)"), guide.keys)
         assertEquals("NID10-SID1", guide["局”A 東京 (011)"]?.id)
         assertEquals("NID20-SID2", guide["局B (021)"]?.id)
+        assertEquals(10, guide["局B (021)"]?.remoconId)
+        assertNull(guide["局”A 東京 (011)"]?.remoconId)
     }
 
     @Test

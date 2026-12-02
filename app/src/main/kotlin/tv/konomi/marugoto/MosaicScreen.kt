@@ -353,14 +353,28 @@ private fun StationTile(
                         val logo = remember(origin, channel.id) {
                             "$origin/api/channels/${Uri.encode(channel.id)}/logo"
                         }
-                        AsyncImage(
-                            model = logo,
-                            contentDescription = null,
-                            modifier = Modifier.size(width = 42.dp, height = 24.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                            alignment = Alignment.Center,
-                            contentScale = ContentScale.Crop,
-                        )
+                        Row(
+                            Modifier.background(TilePanel, RoundedCornerShape(3.dp))
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            channel.remoconId?.let { number ->
+                                Text(
+                                    number.toString(),
+                                    color = Color.White, fontSize = 12.sp, lineHeight = 16.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                )
+                            }
+                            AsyncImage(
+                                model = logo,
+                                contentDescription = null,
+                                modifier = Modifier.size(width = 28.dp, height = 16.dp)
+                                    .clip(RoundedCornerShape(2.dp)),
+                                alignment = Alignment.Center,
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
                     }
                     if (audible) {
                         Icon(
