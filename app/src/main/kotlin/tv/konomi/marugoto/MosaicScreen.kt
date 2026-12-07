@@ -389,6 +389,7 @@ private fun StationTile(
                 if (main) {
                     // Wholech's layout for the station being heard: one bar along the top with the
                     // channel, the program title and its airtime, which stays visible without focus.
+                    // Sizes match the other tiles, and a long title wraps onto a second line.
                     Row(
                         Modifier.align(Alignment.TopStart).fillMaxWidth().background(ProgramPanel)
                             .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -397,7 +398,7 @@ private fun StationTile(
                     ) {
                         if (channel != null && origin != null) {
                             ChannelBadge(
-                                channel, origin, numberSize = 15, logoWidth = 35.dp, logoHeight = 20.dp,
+                                channel, origin, numberSize = 12, logoWidth = 28.dp, logoHeight = 16.dp,
                                 modifier = Modifier,
                             )
                         }
@@ -407,7 +408,7 @@ private fun StationTile(
                                 program?.title ?: stringResource(R.string.no_program_info),
                                 modifier = Modifier.weight(1f),
                                 color = Color.White, fontSize = 16.sp, lineHeight = 19.sp,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                             if (program != null) {
                                 Text(
