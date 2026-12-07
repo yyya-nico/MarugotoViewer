@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
     private var selectedTile by mutableIntStateOf(-1)
     private var status by mutableStateOf<PlaybackStatus?>(null)
     private var pinned by mutableStateOf(true)
-    private var zoomOnSelect by mutableStateOf(false)
+    private var zoomMode by mutableStateOf(ZoomMode.OFF)
     private var overlaysVisible by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var active by mutableStateOf(false)
@@ -79,7 +79,9 @@ class MainActivity : ComponentActivity() {
             connection = Connection(ip, preferences.getInt("port", Connection.DEFAULT_PORT), quality)
         }
         pinned = preferences.getBoolean("pinned", true)
-        zoomOnSelect = preferences.getBoolean("zoom", false)
+        // "zoom" was an on/off switch for the selection zoom before the focus mode was added.
+        zoomMode = ZoomMode.fromKey(preferences.getString("zoomMode", null))
+            ?: if (preferences.getBoolean("zoom", false)) ZoomMode.SELECTION else ZoomMode.OFF
         settingsOpen = connection == null || savedInstanceState?.getBoolean("settingsOpen") == true
         setContent {
             MaterialTheme(colorScheme = ViewerColors) {
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
                 val guide by rememberProgramGuide(origin, active && !settingsOpen)
                 if (settingsOpen) {
                     BackHandler(enabled = connection != null, onBack = ::closeSettings)
-                    SettingsScreen(connection, zoomOnSelect, ::saveSettings, ::closeSettings)
+                    SettingsScreen(connection, zoomMode, ::saveSettings, ::closeSettings)
                 } else {
                     MosaicScreen(
                         player = player,
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
                         selectedTile = selectedTile,
                         overlaysVisible = overlaysVisible,
                         pinned = pinned,
-                        zoomOnSelect = zoomOnSelect,
+                        zoomMode = zoomMode,
                         status = status,
                         onSelect = ::selectStation,
                         onSettings = ::openSettings,
@@ -142,15 +144,16 @@ class MainActivity : ComponentActivity() {
         if (playback == null) retryPlayback()
     }
 
-    private fun saveSettings(updated: Connection, zoom: Boolean) {
+    private fun saveSettings(updated: Connection, zoom: ZoomMode) {
         val changed = updated != connection
         connection = updated
-        zoomOnSelect = zoom
+        zoomMode = zoom
         preferences.edit {
             putString("ip", updated.ip())
             putInt("port", updated.port())
             putString("quality", updated.quality().label)
-            putBoolean("zoom", zoom)
+            putString("zoomMode", zoom.key)
+            remove("zoom")
         }
         settingsOpen = false
         if (changed || !ready || playback == null) retryPlayback()

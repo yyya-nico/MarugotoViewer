@@ -157,7 +157,7 @@ internal fun MosaicScreen(
     selectedTile: Int,
     overlaysVisible: Boolean,
     pinned: Boolean,
-    zoomOnSelect: Boolean,
+    zoomMode: ZoomMode,
     status: PlaybackStatus?,
     onSelect: (MosaicPlayback.Station) -> Unit,
     onSettings: () -> Unit,
@@ -188,14 +188,20 @@ internal fun MosaicScreen(
     val returnFocus = returnTile?.let { focusTargets[it] }
     // Magnify the station being heard while it (or a control button) has focus. Moving to another
     // tile shows the whole mosaic again so its focus outline is never off screen.
+    // In the focus mode the zoom stays while a station is heard and moves with the focused tile.
     val zoomTile = selectedTile.takeIf {
-        zoomOnSelect && !failed && it in occupied && (focusedTarget == it || focusedTarget !in occupied)
+        !failed && it in occupied && when (zoomMode) {
+            ZoomMode.OFF -> false
+            ZoomMode.SELECTION -> focusedTarget == it || focusedTarget !in occupied
+            ZoomMode.FOCUS -> true
+        }
     }
+    val zoomTarget = if (zoomMode == ZoomMode.FOCUS && focusedTarget in occupied) focusedTarget else zoomTile
     val zoomScale by animateFloatAsState(
         if (zoomTile != null) SelectionZoom else 1f, tween(280), label = "Selection zoom",
     )
     var zoomOrigin by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    if (zoomTile != null) zoomOrigin = zoomPivot(quality, zoomTile)
+    if (zoomTarget != null) zoomOrigin = zoomPivot(quality, zoomTarget)
     val zoomOriginX by animateFloatAsState(zoomOrigin.x, tween(280), label = "Selection zoom X")
     val zoomOriginY by animateFloatAsState(zoomOrigin.y, tween(280), label = "Selection zoom Y")
 
@@ -269,7 +275,7 @@ internal fun MosaicScreen(
                 ContentFrame(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
-                    surfaceType = if (zoomOnSelect) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                    surfaceType = if (zoomMode != ZoomMode.OFF) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                 )
                 // Logos, titles and outlines are drawn inside the zoomed layer. Shrinking the density by
                 // the zoom keeps them at their usual size on screen instead of growing 1.5x with the video.

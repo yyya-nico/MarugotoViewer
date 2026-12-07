@@ -7,6 +7,20 @@ import kotlin.math.abs
 /** How far the mosaic is magnified around the station being heard when zooming is turned on. */
 internal const val SelectionZoom = 1.5f
 
+/** When the mosaic is magnified. [key] is the value saved in the preferences. */
+internal enum class ZoomMode(val key: String) {
+    /** Never zoom. */
+    OFF("off"),
+    /** Zoom on the station being heard while it has focus; other tiles show the whole mosaic. */
+    SELECTION("selection"),
+    /** Stay zoomed while a station is heard and follow the focused tile; only silence zooms out. */
+    FOCUS("focus");
+
+    companion object {
+        fun fromKey(key: String?): ZoomMode? = entries.firstOrNull { it.key == key }
+    }
+}
+
 internal enum class ViewerDirection(val horizontal: Boolean, val sign: Int) {
     LEFT(true, -1),
     RIGHT(true, 1),
