@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
     private fun revealOverlays() {
         overlaysVisible = true
         handler.removeCallbacks(hideOverlays)
-        if (!pinned && ready && !settingsOpen) handler.postDelayed(hideOverlays, 5_000)
+        if (!pinned && ready && !settingsOpen) handler.postDelayed(hideOverlays, OverlayTimeoutMs)
     }
 
     private fun handleViewerKey(event: KeyEvent): Boolean {

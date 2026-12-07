@@ -38,11 +38,13 @@ internal enum class ViewerDirection(val horizontal: Boolean, val sign: Int) {
     }
 }
 
-internal fun isViewerKey(key: Int): Boolean = when (key) {
+internal fun isConfirmKey(key: Int): Boolean = when (key) {
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
     KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> true
-    else -> ViewerDirection.fromKey(key) != null
+    else -> false
 }
+
+internal fun isViewerKey(key: Int): Boolean = isConfirmKey(key) || ViewerDirection.fromKey(key) != null
 
 /**
  * Returns the transform origin, as fractions of the mosaic, that magnifies [tile] by [SelectionZoom].
