@@ -31,17 +31,18 @@ internal fun isViewerKey(key: Int): Boolean = when (key) {
 }
 
 /**
- * Returns the transform origin, as fractions of the mosaic, that magnifies [tile] by [SelectionZoom]
- * with the tile in the middle of the screen. Edge tiles stay centered too, leaving black beside the
- * mosaic, so the origin can fall outside 0..1.
+ * Returns the transform origin, as fractions of the mosaic, that magnifies [tile] by [SelectionZoom].
+ * The center tile sits in the middle of the screen. The eight outer tiles are moved toward the edge
+ * instead, so no black shows beside the mosaic and the tile still stays whole on screen.
  */
 internal fun zoomPivot(quality: Connection.Quality, tile: Int): Offset {
     val leftEdges = intArrayOf(0, quality.tileWidth, quality.width - quality.tileWidth)
     val centerX = (leftEdges[tile % 3] + quality.tileWidth / 2f) / quality.width
     val centerY = (tile / 3 + 0.5f) / 3
     fun pivot(center: Float): Float {
-        // Left (or top) edge of the visible window centered on the tile.
-        val window = center - 0.5f / SelectionZoom
+        // Left (or top) edge of the visible window centered on the tile, kept inside the mosaic.
+        // The center tile needs no clamping: its centered window already lies inside.
+        val window = (center - 0.5f / SelectionZoom).coerceIn(0f, 1f - 1f / SelectionZoom)
         // A pivot p maps the window edge w to p + (w - p) * zoom; solve that for 0.
         return window * SelectionZoom / (SelectionZoom - 1f)
     }
