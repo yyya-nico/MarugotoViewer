@@ -4,6 +4,9 @@ import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
 
+/** How far the mosaic is magnified around the station being heard when zooming is turned on. */
+internal const val SelectionZoom = 1.5f
+
 internal enum class ViewerDirection(val horizontal: Boolean, val sign: Int) {
     LEFT(true, -1),
     RIGHT(true, 1),
@@ -25,6 +28,24 @@ internal fun isViewerKey(key: Int): Boolean = when (key) {
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
     KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> true
     else -> ViewerDirection.fromKey(key) != null
+}
+
+/**
+ * Returns the transform origin, as fractions of the mosaic, that magnifies [tile] by [SelectionZoom].
+ * The view is centered on the tile but clamped to the mosaic, so the edges never show black bars
+ * and a corner tile stays whole on screen.
+ */
+internal fun zoomPivot(quality: Connection.Quality, tile: Int): Offset {
+    val leftEdges = intArrayOf(0, quality.tileWidth, quality.width - quality.tileWidth)
+    val centerX = (leftEdges[tile % 3] + quality.tileWidth / 2f) / quality.width
+    val centerY = (tile / 3 + 0.5f) / 3
+    fun pivot(center: Float): Float {
+        // Left (or top) edge of the visible window, kept inside the mosaic.
+        val window = (center - 0.5f / SelectionZoom).coerceIn(0f, 1f - 1f / SelectionZoom)
+        // A pivot p maps the window edge w to p + (w - p) * zoom; solve that for 0.
+        return window * SelectionZoom / (SelectionZoom - 1f)
+    }
+    return Offset(pivot(centerX), pivot(centerY))
 }
 
 internal fun nearestFocus(

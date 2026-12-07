@@ -48,11 +48,14 @@ final class MosaicPlayback implements Player.Listener {
     private List<Station> stations = Collections.emptyList();
     private HlsMultivariantPlaylist playlist;
     private String preferredStation;
+    // True when the viewer deselected every station: no audio track is loaded and nothing is heard.
+    private boolean muted;
     private int selectedTile = -1;
 
     MosaicPlayback(Context context, Connection connection,
-                   String preferredStation, Listener listener) {
+                   String preferredStation, boolean muted, Listener listener) {
         this.preferredStation = preferredStation;
+        this.muted = muted;
         this.listener = listener;
         // The server may spend up to 20 seconds preparing a new mosaic.
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
@@ -61,6 +64,11 @@ final class MosaicPlayback implements Player.Listener {
         player = new ExoPlayer.Builder(context).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT, true);
         player.setVolume(0);
+        if (muted) {
+            // Start silent without fetching any audio rendition when the last session ended deselected.
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
+        }
         player.addListener(this);
         player.setMediaSource(new HlsMediaSource.Factory(http).createMediaSource(
                 new MediaItem.Builder()
@@ -87,8 +95,19 @@ final class MosaicPlayback implements Player.Listener {
         player.release();
     }
 
+    boolean muted() {
+        return muted;
+    }
+
     void select(Station station) {
         preferredStation = station.name();
+        muted = false;
+        synchronizeAudio(player.getCurrentTracks());
+    }
+
+    /** Stops every station's audio while keeping the last station as the focus target. */
+    void deselect() {
+        muted = true;
         synchronizeAudio(player.getCurrentTracks());
     }
 
@@ -121,7 +140,7 @@ final class MosaicPlayback implements Player.Listener {
 
         AudioTrack target = null;
         int targetTile = -1;
-        for (int i = 0; i < stations.size(); i++) {
+        for (int i = 0; !muted && i < stations.size(); i++) {
             Station station = stations.get(i);
             if (station == null) continue;
             AudioTrack track = findTrack(tracks, station);
@@ -136,13 +155,22 @@ final class MosaicPlayback implements Player.Listener {
         boolean targetIsSelected = target != null && target.group().isTrackSelected(target.index());
         // Keep the previous or default rendition silent until the intended track is selected.
         player.setVolume(targetIsSelected ? 1f : 0f);
+        var parameters = player.getTrackSelectionParameters();
+        var updated = parameters.buildUpon();
+        boolean changed = false;
+        // Deselected: stop loading any audio rendition instead of only turning the volume down.
+        if (muted != parameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) {
+            updated.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted);
+            changed = true;
+        }
         if (target != null) {
             TrackSelectionOverride override = target.override();
-            var parameters = player.getTrackSelectionParameters();
             if (!override.equals(parameters.overrides.get(override.mediaTrackGroup))) {
-                player.setTrackSelectionParameters(parameters.buildUpon().setOverrideForType(override).build());
+                updated.setOverrideForType(override);
+                changed = true;
             }
         }
+        if (changed) player.setTrackSelectionParameters(updated.build());
 
         if (newPlaylist || selectedTile != targetTile) {
             selectedTile = targetTile;

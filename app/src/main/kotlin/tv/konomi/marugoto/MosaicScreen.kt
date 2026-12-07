@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -75,6 +76,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
@@ -150,6 +153,7 @@ internal fun MosaicScreen(
     selectedTile: Int,
     overlaysVisible: Boolean,
     pinned: Boolean,
+    zoomOnSelect: Boolean,
     status: PlaybackStatus?,
     onSelect: (MosaicPlayback.Station) -> Unit,
     onSettings: () -> Unit,
@@ -178,6 +182,18 @@ internal fun MosaicScreen(
     val firstTile = preferredTile ?: selectedTile.takeIf { it in occupied } ?: occupied.firstOrNull()
     val returnTile = lastTile.takeIf { it in occupied } ?: firstTile
     val returnFocus = returnTile?.let { focusTargets[it] }
+    // Magnify the station being heard while it (or a control button) has focus. Moving to another
+    // tile shows the whole mosaic again so its focus outline is never off screen.
+    val zoomTile = selectedTile.takeIf {
+        zoomOnSelect && !failed && it in occupied && (focusedTarget == it || focusedTarget !in occupied)
+    }
+    val zoomScale by animateFloatAsState(
+        if (zoomTile != null) SelectionZoom else 1f, tween(280), label = "Selection zoom",
+    )
+    var zoomOrigin by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    if (zoomTile != null) zoomOrigin = zoomPivot(quality, zoomTile)
+    val zoomOriginX by animateFloatAsState(zoomOrigin.x, tween(280), label = "Selection zoom X")
+    val zoomOriginY by animateFloatAsState(zoomOrigin.y, tween(280), label = "Selection zoom Y")
 
     fun focusModifier(target: Int): Modifier = Modifier
         .focusRequester(focusTargets[target])
@@ -238,27 +254,40 @@ internal fun MosaicScreen(
             Modifier.aspectRatio(16f / 9f).clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
-            ContentFrame(player = player, modifier = Modifier.fillMaxSize())
-            MosaicTiles(quality) {
-                repeat(PlaybackGridSize) { index ->
-                    val station = stations.getOrNull(index)
-                    val channel = channels.getOrNull(index)
-                    if (station != null) {
-                        StationTile(
-                            station = station,
-                            origin = origin,
-                            channel = channel,
-                            program = channel?.programAt(now),
-                            audible = index == selectedTile,
-                            controlsInCorner = index == PlaybackGridSize - 1 && controlsVisible,
-                            decorations = overlaysVisible,
-                            focused = index == focusedTarget,
-                            showDetails = index == focusedTarget && programDetails,
-                            onClick = { onSelect(station) },
-                            modifier = focusModifier(index),
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoomScale
+                    scaleY = zoomScale
+                    transformOrigin = TransformOrigin(zoomOriginX, zoomOriginY)
+                },
+            ) {
+                // A SurfaceView ignores graphicsLayer scaling, so zooming needs a TextureView.
+                ContentFrame(
+                    player = player,
+                    modifier = Modifier.fillMaxSize(),
+                    surfaceType = if (zoomOnSelect) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                )
+                MosaicTiles(quality) {
+                    repeat(PlaybackGridSize) { index ->
+                        val station = stations.getOrNull(index)
+                        val channel = channels.getOrNull(index)
+                        if (station != null) {
+                            StationTile(
+                                station = station,
+                                origin = origin,
+                                channel = channel,
+                                program = channel?.programAt(now),
+                                audible = index == selectedTile,
+                                controlsInCorner = index == PlaybackGridSize - 1 && controlsVisible,
+                                decorations = overlaysVisible,
+                                focused = index == focusedTarget,
+                                showDetails = index == focusedTarget && programDetails,
+                                onClick = { onSelect(station) },
+                                modifier = focusModifier(index),
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
