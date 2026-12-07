@@ -175,6 +175,9 @@ internal fun MosaicScreen(
     var latestInput by remember { mutableIntStateOf(0) }
     var programDetails by remember { mutableStateOf(false) }
     var mainBarVisible by remember { mutableStateOf(true) }
+    // Set while a confirm key press only brought the zoomed station's bar back, so its repeats and
+    // release do not also click the tile (which would deselect the station).
+    var confirmRevealsBar by remember { mutableStateOf(false) }
     var initialFocusPlaced by remember(origin) { mutableStateOf(false) }
     val occupied = remember(stations) { stations.indices.filter { stations[it] != null } }
     val channels = remember(stations, guide) { stations.map { station -> guide[station?.name()] } }
@@ -257,6 +260,21 @@ internal fun MosaicScreen(
         Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
             val event = it.nativeKeyEvent
             val handled = onKey(event)
+            if (isConfirmKey(event.keyCode) && !handled) {
+                if (confirmRevealsBar) {
+                    if (event.action == KeyEvent.ACTION_UP) confirmRevealsBar = false
+                    return@onPreviewKeyEvent true
+                }
+                // The first confirm on the station being heard only shows its hidden top bar again;
+                // confirming while the bar is shown deselects the station as usual.
+                if (event.action == KeyEvent.ACTION_DOWN && overlaysVisible && !mainBarVisible &&
+                    zoomTile != null && focusedTarget == zoomTile
+                ) {
+                    confirmRevealsBar = true
+                    latestInput++
+                    return@onPreviewKeyEvent true
+                }
+            }
             if (event.action != KeyEvent.ACTION_DOWN || !isViewerKey(event.keyCode)) {
                 return@onPreviewKeyEvent handled
             }
