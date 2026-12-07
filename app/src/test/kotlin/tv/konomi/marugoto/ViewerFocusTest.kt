@@ -2,6 +2,7 @@ package tv.konomi.marugoto
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,5 +59,16 @@ class ViewerFocusTest {
                 assertTrue(screen(0f) <= 0.001f && screen(1f) >= 0.999f)
             }
         }
+    }
+
+    @Test
+    fun findsTilesCutOffByTheZoom() {
+        val quality = Connection.Quality.FULL_HD
+        val topLeft = zoomPivot(quality, 0)
+        assertTrue(tileFitsZoom(quality, topLeft, 0))
+        assertTrue(tileFitsZoom(quality, topLeft, 4))
+        assertFalse(tileFitsZoom(quality, topLeft, 2))
+        assertFalse(tileFitsZoom(quality, topLeft, 6))
+        assertTrue(tileFitsZoom(quality, zoomPivot(quality, 8), 8))
     }
 }
