@@ -61,4 +61,12 @@ class ViewerFocusTest {
             }
         }
     }
+
+    @Test
+    fun readsSavedZoomModes() {
+        assertEquals(ZoomMode.FOCUS, ZoomMode.fromKey("focus"))
+        assertEquals(ZoomMode.SELECTION, ZoomMode.fromKey("selection"))
+        assertNull(ZoomMode.fromKey(null))
+        assertNull(ZoomMode.fromKey("unknown"))
+    }
 }
