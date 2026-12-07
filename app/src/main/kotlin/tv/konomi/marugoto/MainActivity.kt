@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private var selectedTile by mutableIntStateOf(-1)
     private var status by mutableStateOf<PlaybackStatus?>(null)
     private var pinned by mutableStateOf(true)
+    private var zoomOnSelect by mutableStateOf(false)
     private var overlaysVisible by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var active by mutableStateOf(false)
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
             connection = Connection(ip, preferences.getInt("port", Connection.DEFAULT_PORT), quality)
         }
         pinned = preferences.getBoolean("pinned", true)
+        zoomOnSelect = preferences.getBoolean("zoom", false)
         settingsOpen = connection == null || savedInstanceState?.getBoolean("settingsOpen") == true
         setContent {
             MaterialTheme(colorScheme = ViewerColors) {
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 val guide by rememberProgramGuide(origin, active && !settingsOpen)
                 if (settingsOpen) {
                     BackHandler(enabled = connection != null, onBack = ::closeSettings)
-                    SettingsScreen(connection, ::saveSettings, ::closeSettings)
+                    SettingsScreen(connection, zoomOnSelect, ::saveSettings, ::closeSettings)
                 } else {
                     MosaicScreen(
                         player = player,
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
                         selectedTile = selectedTile,
                         overlaysVisible = overlaysVisible,
                         pinned = pinned,
+                        zoomOnSelect = zoomOnSelect,
                         status = status,
                         onSelect = ::selectStation,
                         onSettings = ::openSettings,
@@ -139,13 +142,15 @@ class MainActivity : ComponentActivity() {
         if (playback == null) retryPlayback()
     }
 
-    private fun saveSettings(updated: Connection) {
+    private fun saveSettings(updated: Connection, zoom: Boolean) {
         val changed = updated != connection
         connection = updated
+        zoomOnSelect = zoom
         preferences.edit {
             putString("ip", updated.ip())
             putInt("port", updated.port())
             putString("quality", updated.quality().label)
+            putBoolean("zoom", zoom)
         }
         settingsOpen = false
         if (changed || !ready || playback == null) retryPlayback()
@@ -155,8 +160,13 @@ class MainActivity : ComponentActivity() {
     private fun selectStation(station: MosaicPlayback.Station) {
         val current = playback ?: return
         val origin = connection?.origin() ?: return
-        preferences.edit { putString("station:$origin", station.name()) }
-        current.select(station)
+        // Pressing Enter on the station being heard deselects it and leaves every station silent.
+        val deselect = selectedTile >= 0 && stations.getOrNull(selectedTile) == station
+        preferences.edit {
+            putString("station:$origin", station.name())
+            putBoolean("muted:$origin", deselect)
+        }
+        if (deselect) current.deselect() else current.select(station)
         revealOverlays()
     }
 
@@ -181,7 +191,8 @@ class MainActivity : ComponentActivity() {
         status = PlaybackStatus(if (recovering) R.string.reconnecting else R.string.connecting)
         revealOverlays()
         val newPlayback = MosaicPlayback(
-            this, current, preferences.getString("station:${current.origin()}", null), playbackListener,
+            this, current, preferences.getString("station:${current.origin()}", null),
+            preferences.getBoolean("muted:${current.origin()}", false), playbackListener,
         )
         playback = newPlayback
         player = newPlayback.player()

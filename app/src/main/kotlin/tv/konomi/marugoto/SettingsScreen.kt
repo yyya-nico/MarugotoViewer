@@ -78,18 +78,22 @@ internal val ViewerColors = darkColorScheme(
 @Composable
 internal fun SettingsScreen(
     connection: Connection?,
-    onSave: (Connection) -> Unit,
+    zoomOnSelect: Boolean,
+    onSave: (Connection, Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
     val firstRun = connection == null
     var ip by rememberSaveable { mutableStateOf(connection?.ip().orEmpty()) }
     var port by rememberSaveable { mutableStateOf((connection?.port() ?: Connection.DEFAULT_PORT).toString()) }
     var hd by rememberSaveable { mutableStateOf(connection?.quality() == Connection.Quality.HD) }
+    var zoom by rememberSaveable { mutableStateOf(zoomOnSelect) }
     var error by rememberSaveable { mutableIntStateOf(0) }
     val ipFocus = remember { FocusRequester() }
     val portFocus = remember { FocusRequester() }
     val fullHdFocus = remember { FocusRequester() }
     val hdFocus = remember { FocusRequester() }
+    val zoomOffFocus = remember { FocusRequester() }
+    val zoomOnFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -117,7 +121,7 @@ internal fun SettingsScreen(
             }
             else -> {
                 keyboard?.hide()
-                onSave(Connection(address, number, if (hd) Connection.Quality.HD else Connection.Quality.FULL_HD))
+                onSave(Connection(address, number, if (hd) Connection.Quality.HD else Connection.Quality.FULL_HD), zoom)
             }
         }
     }
@@ -161,23 +165,53 @@ internal fun SettingsScreen(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QualityButton(
-                            Connection.Quality.FULL_HD, !hd, { hd = false },
+                        ChoiceButton(
+                            Connection.Quality.FULL_HD.label, !hd, { hd = false },
                             Modifier.focusRequester(fullHdFocus).focusProperties {
                                 up = portFocus
-                                down = saveFocus
+                                down = if (zoom) zoomOnFocus else zoomOffFocus
                                 right = hdFocus
                             },
                         )
-                        QualityButton(
-                            Connection.Quality.HD, hd, { hd = true },
+                        ChoiceButton(
+                            Connection.Quality.HD.label, hd, { hd = true },
                             Modifier.focusRequester(hdFocus).focusProperties {
                                 up = portFocus
-                                down = saveFocus
+                                down = if (zoom) zoomOnFocus else zoomOffFocus
                                 left = fullHdFocus
                             },
                         )
                     }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.zoom_label),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ChoiceButton(
+                            stringResource(R.string.zoom_off), !zoom, { zoom = false },
+                            Modifier.focusRequester(zoomOffFocus).focusProperties {
+                                up = if (hd) hdFocus else fullHdFocus
+                                down = saveFocus
+                                right = zoomOnFocus
+                            },
+                        )
+                        ChoiceButton(
+                            stringResource(R.string.zoom_on), zoom, { zoom = true },
+                            Modifier.focusRequester(zoomOnFocus).focusProperties {
+                                up = if (hd) hdFocus else fullHdFocus
+                                down = saveFocus
+                                left = zoomOffFocus
+                            },
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.zoom_description),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 if (error != 0) {
                     Text(
@@ -198,7 +232,7 @@ internal fun SettingsScreen(
                     Button(
                         ::save,
                         Modifier.focusRequester(saveFocus).focusProperties {
-                            up = if (hd) hdFocus else fullHdFocus
+                            up = if (zoom) zoomOnFocus else zoomOffFocus
                         },
                     ) {
                         Text(stringResource(if (firstRun) R.string.start_watching else R.string.save))
@@ -286,8 +320,8 @@ private fun AddressField(
 }
 
 @Composable
-private fun QualityButton(
-    quality: Connection.Quality,
+private fun ChoiceButton(
+    label: String,
     checked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -300,6 +334,6 @@ private fun QualityButton(
             contentColor = if (checked) ViewerColors.onPrimary else ViewerColors.onSurface,
         ),
     ) {
-        Text(quality.label)
+        Text(label)
     }
 }
