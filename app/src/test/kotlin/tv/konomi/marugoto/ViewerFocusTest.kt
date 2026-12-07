@@ -2,9 +2,7 @@ package tv.konomi.marugoto
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewerFocusTest {
@@ -56,18 +54,7 @@ class ViewerFocusTest {
                 // Screen position of a mosaic point after scaling around the pivot.
                 assertEquals(0.5f, pivot.x + (center - pivot.x) * SelectionZoom, 0.001f)
                 assertEquals(0.5f, pivot.y + ((tile / 3 + 0.5f) / 3 - pivot.y) * SelectionZoom, 0.001f)
-                assertTrue(tileFitsZoom(quality, pivot, tile))
             }
         }
-    }
-
-    @Test
-    fun findsTilesCutOffByTheZoom() {
-        val quality = Connection.Quality.FULL_HD
-        val topLeft = zoomPivot(quality, 0)
-        assertTrue(tileFitsZoom(quality, topLeft, 0))
-        assertFalse(tileFitsZoom(quality, topLeft, 1))
-        assertFalse(tileFitsZoom(quality, topLeft, 4))
-        assertFalse(tileFitsZoom(quality, zoomPivot(quality, 4), 8))
     }
 }

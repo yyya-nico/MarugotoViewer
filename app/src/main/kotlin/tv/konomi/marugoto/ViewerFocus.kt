@@ -36,7 +36,8 @@ internal fun isViewerKey(key: Int): Boolean = when (key) {
  * mosaic, so the origin can fall outside 0..1.
  */
 internal fun zoomPivot(quality: Connection.Quality, tile: Int): Offset {
-    val centerX = tileLeft(quality, tile) + quality.tileWidth / 2f / quality.width
+    val leftEdges = intArrayOf(0, quality.tileWidth, quality.width - quality.tileWidth)
+    val centerX = (leftEdges[tile % 3] + quality.tileWidth / 2f) / quality.width
     val centerY = (tile / 3 + 0.5f) / 3
     fun pivot(center: Float): Float {
         // Left (or top) edge of the visible window centered on the tile.
@@ -45,22 +46,6 @@ internal fun zoomPivot(quality: Connection.Quality, tile: Int): Offset {
         return window * SelectionZoom / (SelectionZoom - 1f)
     }
     return Offset(pivot(centerX), pivot(centerY))
-}
-
-/** Whether [tile] stays wholly on screen when the mosaic is magnified around [pivot]. */
-internal fun tileFitsZoom(quality: Connection.Quality, pivot: Offset, tile: Int): Boolean {
-    fun screen(position: Float, origin: Float) = origin + (position - origin) * SelectionZoom
-    val left = tileLeft(quality, tile)
-    val top = (tile / 3) / 3f
-    val tolerance = 0.001f
-    return screen(left, pivot.x) >= -tolerance &&
-        screen(left + quality.tileWidth.toFloat() / quality.width, pivot.x) <= 1f + tolerance &&
-        screen(top, pivot.y) >= -tolerance && screen(top + 1f / 3, pivot.y) <= 1f + tolerance
-}
-
-private fun tileLeft(quality: Connection.Quality, tile: Int): Float {
-    val leftEdges = intArrayOf(0, quality.tileWidth, quality.width - quality.tileWidth)
-    return leftEdges[tile % 3].toFloat() / quality.width
 }
 
 internal fun nearestFocus(

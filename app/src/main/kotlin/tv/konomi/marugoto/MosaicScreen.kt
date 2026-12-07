@@ -182,21 +182,16 @@ internal fun MosaicScreen(
     val firstTile = preferredTile ?: selectedTile.takeIf { it in occupied } ?: occupied.firstOrNull()
     val returnTile = lastTile.takeIf { it in occupied } ?: firstTile
     val returnFocus = returnTile?.let { focusTargets[it] }
-    // Magnify the station being heard; only deselecting it (silence) shows the whole mosaic again.
-    val zoomTile = selectedTile.takeIf { zoomOnSelect && !failed && it in occupied }
+    // Magnify the station being heard while it (or a control button) has focus. Moving to another
+    // tile shows the whole mosaic again so its focus outline is never off screen.
+    val zoomTile = selectedTile.takeIf {
+        zoomOnSelect && !failed && it in occupied && (focusedTarget == it || focusedTarget !in occupied)
+    }
     val zoomScale by animateFloatAsState(
         if (zoomTile != null) SelectionZoom else 1f, tween(280), label = "Selection zoom",
     )
     var zoomOrigin by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    if (zoomTile != null) {
-        val selectedOrigin = zoomPivot(quality, zoomTile)
-        // While focus visits a tile cut off by the zoom, pan (keeping 1.5x) so its outline stays visible.
-        zoomOrigin = if (focusedTarget in occupied && !tileFitsZoom(quality, selectedOrigin, focusedTarget)) {
-            zoomPivot(quality, focusedTarget)
-        } else {
-            selectedOrigin
-        }
-    }
+    if (zoomTile != null) zoomOrigin = zoomPivot(quality, zoomTile)
     val zoomOriginX by animateFloatAsState(zoomOrigin.x, tween(280), label = "Selection zoom X")
     val zoomOriginY by animateFloatAsState(zoomOrigin.y, tween(280), label = "Selection zoom Y")
 
