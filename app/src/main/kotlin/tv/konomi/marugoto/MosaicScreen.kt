@@ -107,6 +107,8 @@ private const val PlaybackGridSize = MosaicPlayback.TILE_COUNT
 private const val SettingsTarget = PlaybackGridSize
 private const val PinTarget = PlaybackGridSize + 1
 private const val ProgramDetailsTimeoutMs = 4_000L
+/** How long overlays stay after the last key press when they hide by themselves. */
+internal const val OverlayTimeoutMs = 5_000L
 
 @Composable
 internal fun rememberProgramGuide(origin: String?, viewing: Boolean): State<Map<String, GuideChannel>> {
@@ -172,6 +174,7 @@ internal fun MosaicScreen(
     var focusedTarget by remember { mutableIntStateOf(-1) }
     var latestInput by remember { mutableIntStateOf(0) }
     var programDetails by remember { mutableStateOf(false) }
+    var mainBarVisible by remember { mutableStateOf(true) }
     var initialFocusPlaced by remember(origin) { mutableStateOf(false) }
     val occupied = remember(stations) { stations.indices.filter { stations[it] != null } }
     val channels = remember(stations, guide) { stations.map { station -> guide[station?.name()] } }
@@ -229,6 +232,16 @@ internal fun MosaicScreen(
             }
             returnFocus != null -> returnFocus.requestFocus()
             controlsVisible -> focusTargets[SettingsTarget].requestFocus()
+        }
+    }
+
+    // The zoomed station's top bar covers part of the enlarged picture, so it hides after the usual
+    // delay even while the display is pinned. Any key brings it back, like the other overlays.
+    LaunchedEffect(latestInput, zoomTile, pinned) {
+        mainBarVisible = true
+        if (pinned && zoomTile != null) {
+            delay(OverlayTimeoutMs)
+            mainBarVisible = false
         }
     }
 
@@ -295,6 +308,7 @@ internal fun MosaicScreen(
                                     program = channel?.programAt(now),
                                     audible = index == selectedTile,
                                     main = index == zoomTile,
+                                    mainBar = mainBarVisible,
                                     controlsInCorner = index == PlaybackGridSize - 1 && controlsVisible,
                                     decorations = overlaysVisible,
                                     focused = index == focusedTarget,
@@ -365,6 +379,7 @@ private fun StationTile(
     program: GuideProgram?,
     audible: Boolean,
     main: Boolean,
+    mainBar: Boolean,
     controlsInCorner: Boolean,
     decorations: Boolean,
     focused: Boolean,
@@ -396,31 +411,38 @@ private fun StationTile(
                     // Wholech's layout for the station being heard: one bar along the top with the
                     // channel, the program title and its airtime, which stays visible without focus.
                     // Sizes match the other tiles, and a long title wraps onto a second line.
-                    Row(
-                        Modifier.align(Alignment.TopStart).fillMaxWidth().background(ProgramPanel)
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    AnimatedVisibility(
+                        visible = mainBar,
+                        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                        enter = fadeIn(tween(170)),
+                        exit = fadeOut(tween(130)),
                     ) {
-                        if (channel != null && origin != null) {
-                            ChannelBadge(
-                                channel, origin, numberSize = 12, logoWidth = 28.dp, logoHeight = 16.dp,
-                                modifier = Modifier,
-                            )
-                        }
-                        if (audible) AudioBadge()
-                        if (channel != null) {
-                            Text(
-                                program?.title ?: stringResource(R.string.no_program_info),
-                                modifier = Modifier.weight(1f),
-                                color = Color.White, fontSize = 16.sp, lineHeight = 19.sp,
-                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                            if (program != null) {
-                                Text(
-                                    program.airtime(),
-                                    color = FocusColor, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1,
+                        Row(
+                            Modifier.fillMaxWidth().background(ProgramPanel)
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (channel != null && origin != null) {
+                                ChannelBadge(
+                                    channel, origin, numberSize = 12, logoWidth = 28.dp, logoHeight = 16.dp,
+                                    modifier = Modifier,
                                 )
+                            }
+                            if (audible) AudioBadge()
+                            if (channel != null) {
+                                Text(
+                                    program?.title ?: stringResource(R.string.no_program_info),
+                                    modifier = Modifier.weight(1f),
+                                    color = Color.White, fontSize = 16.sp, lineHeight = 19.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
+                                if (program != null) {
+                                    Text(
+                                        program.airtime(),
+                                        color = FocusColor, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
