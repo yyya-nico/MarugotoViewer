@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -267,26 +271,34 @@ internal fun MosaicScreen(
                     modifier = Modifier.fillMaxSize(),
                     surfaceType = if (zoomOnSelect) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                 )
+                // Logos, titles and outlines are drawn inside the zoomed layer. Shrinking the density by
+                // the zoom keeps them at their usual size on screen instead of growing 1.5x with the video.
+                val density = LocalDensity.current
                 MosaicTiles(quality) {
-                    repeat(PlaybackGridSize) { index ->
-                        val station = stations.getOrNull(index)
-                        val channel = channels.getOrNull(index)
-                        if (station != null) {
-                            StationTile(
-                                station = station,
-                                origin = origin,
-                                channel = channel,
-                                program = channel?.programAt(now),
-                                audible = index == selectedTile,
-                                controlsInCorner = index == PlaybackGridSize - 1 && controlsVisible,
-                                decorations = overlaysVisible,
-                                focused = index == focusedTarget,
-                                showDetails = index == focusedTarget && programDetails,
-                                onClick = { onSelect(station) },
-                                modifier = focusModifier(index),
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize())
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density.density / zoomScale, density.fontScale),
+                    ) {
+                        repeat(PlaybackGridSize) { index ->
+                            val station = stations.getOrNull(index)
+                            val channel = channels.getOrNull(index)
+                            if (station != null) {
+                                StationTile(
+                                    station = station,
+                                    origin = origin,
+                                    channel = channel,
+                                    program = channel?.programAt(now),
+                                    audible = index == selectedTile,
+                                    main = index == zoomTile,
+                                    controlsInCorner = index == PlaybackGridSize - 1 && controlsVisible,
+                                    decorations = overlaysVisible,
+                                    focused = index == focusedTarget,
+                                    showDetails = index == focusedTarget && programDetails,
+                                    onClick = { onSelect(station) },
+                                    modifier = focusModifier(index),
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }
@@ -346,6 +358,7 @@ private fun StationTile(
     channel: GuideChannel?,
     program: GuideProgram?,
     audible: Boolean,
+    main: Boolean,
     controlsInCorner: Boolean,
     decorations: Boolean,
     focused: Boolean,
@@ -373,78 +386,81 @@ private fun StationTile(
             exit = fadeOut(tween(130)),
         ) {
             Box(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.align(Alignment.TopStart).padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (channel != null && origin != null) {
-                        val logo = remember(origin, channel.id) {
-                            "$origin/api/channels/${Uri.encode(channel.id)}/logo"
-                        }
-                        Row(
-                            Modifier.background(TilePanel, RoundedCornerShape(3.dp))
-                                .padding(horizontal = 2.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            channel.remoconId?.let { number ->
-                                Text(
-                                    number.toString(),
-                                    color = Color.White, fontSize = 12.sp, lineHeight = 16.sp,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                )
-                            }
-                            AsyncImage(
-                                model = logo,
-                                contentDescription = null,
-                                modifier = Modifier.size(width = 28.dp, height = 16.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
-                                alignment = Alignment.Center,
-                                contentScale = ContentScale.Crop,
+                if (main) {
+                    // Wholech's layout for the station being heard: one bar along the top with the
+                    // channel, the program title and its airtime, which stays visible without focus.
+                    Row(
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().background(ProgramPanel)
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (channel != null && origin != null) {
+                            ChannelBadge(
+                                channel, origin, numberSize = 15, logoWidth = 35.dp, logoHeight = 20.dp,
+                                modifier = Modifier,
                             )
                         }
-                    }
-                    if (audible) {
-                        Icon(
-                            painterResource(R.drawable.ic_audio),
-                            contentDescription = stringResource(R.string.playing_audio),
-                            tint = FocusColor,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(TilePanel, CircleShape)
-                                .padding(4.dp),
-                        )
-                    }
-                }
-                if (channel != null) {
-                    Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .padding(end = if (controlsInCorner) ControlRowWidth else 0.dp)
-                            .background(ProgramPanel)
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            program?.title ?: stringResource(R.string.no_program_info),
-                            modifier = Modifier.fillMaxWidth().animateContentSize(tween(160)),
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = if (showDetails) 2 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (program != null) {
-                            AnimatedVisibility(
-                                visible = showDetails,
-                                modifier = Modifier.align(Alignment.End),
-                                enter = fadeIn(tween(150)) + expandVertically(tween(160), expandFrom = Alignment.Bottom),
-                                exit = fadeOut(tween(110)) + shrinkVertically(tween(150), shrinkTowards = Alignment.Bottom),
-                            ) {
+                        if (audible) AudioBadge()
+                        if (channel != null) {
+                            Text(
+                                program?.title ?: stringResource(R.string.no_program_info),
+                                modifier = Modifier.weight(1f),
+                                color = Color.White, fontSize = 16.sp, lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (program != null) {
                                 Text(
-                                    program.airtime(), modifier = Modifier.padding(top = 3.dp),
+                                    program.airtime(),
                                     color = FocusColor, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1,
                                 )
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (channel != null && origin != null) {
+                            ChannelBadge(
+                                channel, origin, numberSize = 12, logoWidth = 28.dp, logoHeight = 16.dp,
+                                modifier = Modifier.background(TilePanel, RoundedCornerShape(3.dp))
+                                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                            )
+                        }
+                        if (audible) AudioBadge()
+                    }
+                    if (channel != null) {
+                        Column(
+                            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                .padding(end = if (controlsInCorner) ControlRowWidth else 0.dp)
+                                .background(ProgramPanel)
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                program?.title ?: stringResource(R.string.no_program_info),
+                                modifier = Modifier.fillMaxWidth().animateContentSize(tween(160)),
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = if (showDetails) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (program != null) {
+                                AnimatedVisibility(
+                                    visible = showDetails,
+                                    modifier = Modifier.align(Alignment.End),
+                                    enter = fadeIn(tween(150)) + expandVertically(tween(160), expandFrom = Alignment.Bottom),
+                                    exit = fadeOut(tween(110)) + shrinkVertically(tween(150), shrinkTowards = Alignment.Bottom),
+                                ) {
+                                    Text(
+                                        program.airtime(), modifier = Modifier.padding(top = 3.dp),
+                                        color = FocusColor, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -455,6 +471,48 @@ private fun StationTile(
             }
         }
     }
+}
+
+@Composable
+private fun ChannelBadge(
+    channel: GuideChannel,
+    origin: String,
+    numberSize: Int,
+    logoWidth: Dp,
+    logoHeight: Dp,
+    modifier: Modifier,
+) {
+    val logo = remember(origin, channel.id) { "$origin/api/channels/${Uri.encode(channel.id)}/logo" }
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        channel.remoconId?.let { number ->
+            Text(
+                number.toString(),
+                color = Color.White, fontSize = numberSize.sp, lineHeight = (numberSize + 4).sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+        }
+        AsyncImage(
+            model = logo,
+            contentDescription = null,
+            modifier = Modifier.size(width = logoWidth, height = logoHeight).clip(RoundedCornerShape(2.dp)),
+            alignment = Alignment.Center,
+            contentScale = ContentScale.Crop,
+        )
+    }
+}
+
+@Composable
+private fun AudioBadge() {
+    Icon(
+        painterResource(R.drawable.ic_audio),
+        contentDescription = stringResource(R.string.playing_audio),
+        tint = FocusColor,
+        modifier = Modifier.size(24.dp).background(TilePanel, CircleShape).padding(4.dp),
+    )
 }
 
 @Composable
