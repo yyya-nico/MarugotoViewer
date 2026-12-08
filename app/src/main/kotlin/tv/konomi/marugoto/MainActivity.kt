@@ -8,7 +8,6 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
@@ -96,8 +95,7 @@ class MainActivity : ComponentActivity() {
                 val origin = connection?.origin()
                 val guide by rememberProgramGuide(origin, active && !settingsOpen)
                 if (settingsOpen) {
-                    BackHandler(enabled = connection != null, onBack = ::closeSettings)
-                    SettingsScreen(connection, zoomMode, ::saveSettings, ::closeSettings)
+                    SettingsScreen(connection, zoomMode, ::saveSettings)
                 } else {
                     MosaicScreen(
                         player = player,
@@ -146,13 +144,14 @@ class MainActivity : ComponentActivity() {
         revealOverlays()
     }
 
-    private fun closeSettings() {
-        settingsOpen = false
-        revealOverlays()
-        if (playback == null) retryPlayback()
-    }
-
     private fun saveSettings(updated: Connection, zoom: ZoomMode) {
+        // Closing without changing anything just goes back to the viewer, leaving the stream as it is.
+        if (updated == connection && zoom == zoomMode) {
+            settingsOpen = false
+            revealOverlays()
+            if (playback == null) retryPlayback()
+            return
+        }
         val changed = updated != connection
         // Turning zooming on moves the video from a SurfaceView to a TextureView. Moving a running decoder
         // onto the TextureView sometimes leaves the picture repeating a few old frames, so the video
