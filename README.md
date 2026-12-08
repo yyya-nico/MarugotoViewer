@@ -5,7 +5,7 @@ Android TV / Google TV向けのKonomiTV「まるごとch」ビューアです。
 ## はじめに
 
 1. まるごとchの合成HLSに対応したKonomiTV（[yyya-nico/KonomiTV](https://github.com/yyya-nico/KonomiTV)）を用意します。
-   - 本家のKonomiTVはまるごとchに対応していないため、このフォーク版が必要です。
+   - 本家のKonomiTVは合成HLSに対応していないため、このフォーク版が必要です。
 2. 初回起動時にKonomiTVのIPv4アドレスとポート番号（既定は `7000`）を入力し、「視聴を開始」を選びます。
    - 接続先は `192.168.1.100` なら `https://192-168-1-100.local.konomi.tv:7000` の形式に変換されます。
 
