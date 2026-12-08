@@ -203,14 +203,13 @@ internal fun MosaicScreen(
         }
     }
     val zoomTarget = if (zoomMode == ZoomMode.FOCUS && focusedTarget in occupied) focusedTarget else zoomTile
-    // The zoom switches at once, without an animation. The video's SurfaceView is moved by the system
-    // compositor a few frames after the UI, so animating the zoom left the picture visibly trailing
-    // the logos and outlines drawn over it.
-    val zoomScale = if (zoomTile != null) SelectionZoom else 1f
+    val zoomScale by animateFloatAsState(
+        if (zoomTile != null) SelectionZoom else 1f, tween(280), label = "Selection zoom",
+    )
     var zoomOrigin by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     if (zoomTarget != null) zoomOrigin = zoomPivot(quality, zoomTarget)
-    val zoomOriginX = zoomOrigin.x
-    val zoomOriginY = zoomOrigin.y
+    val zoomOriginX by animateFloatAsState(zoomOrigin.x, tween(280), label = "Selection zoom X")
+    val zoomOriginY by animateFloatAsState(zoomOrigin.y, tween(280), label = "Selection zoom Y")
 
     fun focusModifier(target: Int): Modifier = Modifier
         .focusRequester(focusTargets[target])
