@@ -146,6 +146,10 @@ class MainActivity : ComponentActivity() {
 
     private fun saveSettings(updated: Connection, zoom: ZoomMode) {
         val changed = updated != connection
+        // Turning zooming on or off swaps the video between a SurfaceView and a TextureView. Swapping the
+        // surface under a running decoder leaves the picture broken until the next key frame, so the
+        // stream is loaded again from scratch instead.
+        val surfaceChanged = (zoom == ZoomMode.OFF) != (zoomMode == ZoomMode.OFF)
         connection = updated
         zoomMode = zoom
         preferences.edit {
@@ -156,7 +160,7 @@ class MainActivity : ComponentActivity() {
             remove("zoom")
         }
         settingsOpen = false
-        if (changed || !ready || playback == null) retryPlayback()
+        if (changed || surfaceChanged || !ready || playback == null) retryPlayback()
         else revealOverlays()
     }
 
