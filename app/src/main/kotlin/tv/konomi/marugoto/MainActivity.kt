@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf<PlaybackStatus?>(null)
     private var pinned by mutableStateOf(true)
     private var zoomMode by mutableStateOf(ZoomMode.OFF)
+    // Set when zooming was turned on; the video decoder is reset once the new TextureView reports its size.
+    private var videoResetPending = false
     private var overlaysVisible by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var active by mutableStateOf(false)
@@ -58,6 +60,12 @@ class MainActivity : ComponentActivity() {
         override fun onPlaybackStateChanged(state: Int) = handlePlaybackState(state)
 
         override fun onPlaybackError(error: PlaybackException) = handlePlaybackError(error)
+
+        override fun onSurfaceSizeChanged(width: Int, height: Int) {
+            if (width <= 0 || height <= 0 || !videoResetPending) return
+            videoResetPending = false
+            playback?.resetVideoTrack()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,10 +154,10 @@ class MainActivity : ComponentActivity() {
 
     private fun saveSettings(updated: Connection, zoom: ZoomMode) {
         val changed = updated != connection
-        // Turning zooming on or off swaps the video between a SurfaceView and a TextureView. Swapping the
-        // surface under a running decoder leaves the picture broken until the next key frame, so the
-        // stream is loaded again from scratch instead.
-        val surfaceChanged = (zoom == ZoomMode.OFF) != (zoomMode == ZoomMode.OFF)
+        // Turning zooming on moves the video from a SurfaceView to a TextureView. Moving a running decoder
+        // onto the TextureView sometimes leaves the picture repeating a few old frames, so the video
+        // decoder alone is created again once the TextureView is ready. The stream and audio keep going.
+        videoResetPending = zoomMode == ZoomMode.OFF && zoom != ZoomMode.OFF
         connection = updated
         zoomMode = zoom
         preferences.edit {
@@ -160,7 +168,7 @@ class MainActivity : ComponentActivity() {
             remove("zoom")
         }
         settingsOpen = false
-        if (changed || surfaceChanged || !ready || playback == null) retryPlayback()
+        if (changed || !ready || playback == null) retryPlayback()
         else revealOverlays()
     }
 
@@ -192,6 +200,7 @@ class MainActivity : ComponentActivity() {
         val current = connection ?: return
         if (!active) return
         releasePlayback()
+        videoResetPending = false
         ready = false
         stations = emptyList()
         selectedTile = -1

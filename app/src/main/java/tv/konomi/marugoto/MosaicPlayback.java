@@ -1,6 +1,8 @@
 package tv.konomi.marugoto;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.AudioAttributes;
@@ -41,6 +43,7 @@ final class MosaicPlayback implements Player.Listener {
         void onStationsChanged(List<Station> stations, int selectedTile);
         void onPlaybackStateChanged(int state);
         void onPlaybackError(PlaybackException error);
+        void onSurfaceSizeChanged(int width, int height);
     }
 
     private final ExoPlayer player;
@@ -51,6 +54,10 @@ final class MosaicPlayback implements Player.Listener {
     // True when the viewer deselected every station: no audio track is loaded and nothing is heard.
     private boolean muted;
     private int selectedTile = -1;
+    // True between turning the video track off and turning it back on in resetVideoTrack().
+    private boolean videoTrackOff;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable restoreVideoTrack = this::restoreVideoTrack;
 
     MosaicPlayback(Context context, Connection connection,
                    String preferredStation, boolean muted, Listener listener) {
@@ -90,7 +97,28 @@ final class MosaicPlayback implements Player.Listener {
         return preferredStation;
     }
 
+    /**
+     * Turns the video track off and back on, so the video renderer releases its decoder and creates a
+     * new one for the current surface while the stream and its audio keep going.
+     */
+    void resetVideoTrack() {
+        videoTrackOff = true;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build());
+        // The track normally comes back once the player reports it off; this is only a safety net.
+        handler.postDelayed(restoreVideoTrack, 1_000);
+    }
+
+    private void restoreVideoTrack() {
+        handler.removeCallbacks(restoreVideoTrack);
+        if (!videoTrackOff) return;
+        videoTrackOff = false;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build());
+    }
+
     void release() {
+        handler.removeCallbacks(restoreVideoTrack);
         player.removeListener(this);
         player.release();
     }
@@ -117,6 +145,15 @@ final class MosaicPlayback implements Player.Listener {
                 || events.contains(Player.EVENT_TRACKS_CHANGED)) {
             synchronizeAudio(player.getCurrentTracks());
         }
+        if (videoTrackOff && events.contains(Player.EVENT_TRACKS_CHANGED)
+                && !player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+            restoreVideoTrack();
+        }
+    }
+
+    @Override
+    public void onSurfaceSizeChanged(int width, int height) {
+        listener.onSurfaceSizeChanged(width, height);
     }
 
     @Override
