@@ -20,8 +20,7 @@
     <string name="zoom_label">決定ボタン長押しで拡大/縮小</string>
     <string name="zoom_off">オフ</string>
     <string name="zoom_on">オン</string>
-    <string name="zoom_off_description">決定ボタンを長押ししても拡大しません。常に9局すべてを表示します。</string>
-    <string name="zoom_on_description">局のタイルで決定ボタンを長押しすると、その局を1.5倍に拡大します。拡大中はフォーカスした局に合わせて表示が移動し、もう一度長押しすると全体表示に戻ります。</string>
+    <string name="zoom_on_description">長押しで1倍表示と1.5倍表示を切り替えます。</string>
     <string name="start_watching">視聴を開始</string>
     <string name="close">閉じる</string>
     <string name="invalid_ip">IPv4アドレスを入力してください。</string>

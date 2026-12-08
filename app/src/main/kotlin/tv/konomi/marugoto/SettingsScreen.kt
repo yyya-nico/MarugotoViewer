@@ -209,11 +209,14 @@ internal fun SettingsScreen(
                             },
                         )
                     }
-                    Text(
-                        stringResource(if (zoom) R.string.zoom_on_description else R.string.zoom_off_description),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    // Only the on setting needs explaining; off simply never zooms.
+                    if (zoom) {
+                        Text(
+                            stringResource(R.string.zoom_on_description),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 if (error != 0) {
                     Text(
