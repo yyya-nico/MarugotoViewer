@@ -65,26 +65,49 @@ internal fun zoomPivot(quality: Connection.Quality, tile: Int): Offset {
     return Offset(pivot(centerX), pivot(centerY))
 }
 
-internal fun nearestFocus(
-    centers: Map<Int, Offset>,
-    candidates: List<Int>,
+/**
+ * Returns the target the [direction] key moves focus to from [current], or null to stay put.
+ * [tiles] are the occupied tiles of the 3x3 grid (0-8, row by row) and [buttons] the control
+ * buttons shown in the bottom-right corner, from left to right (empty while they are hidden).
+ *
+ * Focus only moves along the row or column of the grid, skipping empty tiles, and never jumps
+ * diagonally to another row or column. The buttons sit below the bottom-right tile when it is
+ * occupied, and take its place in the bottom row when it is empty.
+ */
+internal fun gridFocus(
+    tiles: List<Int>,
+    buttons: List<Int>,
     current: Int,
     direction: ViewerDirection,
 ): Int? {
-    val origin = centers[current] ?: return null
-    var bestScore = Float.POSITIVE_INFINITY
-    var nearest: Int? = null
-    for (candidate in candidates) {
-        val center = centers[candidate] ?: continue
-        val delta = center - origin
-        val forward = (if (direction.horizontal) delta.x else delta.y) * direction.sign
-        val sideways = abs(if (direction.horizontal) delta.y else delta.x)
-        // Wholech weighs perpendicular distance twice as much as distance along the key direction.
-        val score = forward + 2 * sideways
-        if (forward > 1 && score < bestScore) {
-            bestScore = score
-            nearest = candidate
+    val buttonRow = if (GridCorner in tiles) GridSize else GridSize - 1
+    // Column and row of each target. The buttons share the corner column and are ordered by x.
+    val cells = tiles.associateWith { GridCell((it % GridSize).toFloat(), it / GridSize) } +
+        buttons.withIndex().associate { (index, button) ->
+            button to GridCell(GridSize - 1 + index / buttons.size.toFloat(), buttonRow)
         }
-    }
-    return nearest
+    val origin = cells[current] ?: return null
+    return cells.entries
+        .filter { (_, cell) ->
+            if (direction.horizontal) {
+                cell.row == origin.row && (cell.x - origin.x) * direction.sign > 0
+            } else {
+                cell.column == origin.column && (cell.row - origin.row) * direction.sign > 0
+            }
+        }
+        // Nearest along the key direction; between the buttons below a tile, the leftmost one.
+        .minWithOrNull(
+            compareBy<Map.Entry<Int, GridCell>>(
+                { (_, cell) -> abs(if (direction.horizontal) cell.x - origin.x else (cell.row - origin.row).toFloat()) },
+                { (_, cell) -> cell.x },
+            ),
+        )
+        ?.key
+}
+
+private const val GridSize = 3
+private const val GridCorner = GridSize * GridSize - 1
+
+private data class GridCell(val x: Float, val row: Int) {
+    val column: Int get() = x.toInt()
 }

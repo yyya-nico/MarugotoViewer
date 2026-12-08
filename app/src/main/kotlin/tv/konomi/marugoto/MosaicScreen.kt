@@ -55,8 +55,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -168,7 +166,6 @@ internal fun MosaicScreen(
     onKey: (KeyEvent) -> Boolean,
 ) {
     val focusTargets = remember { List(PlaybackGridSize + 2) { FocusRequester() } }
-    val centers = remember { mutableMapOf<Int, Offset>() }
     val retryFocus = remember { FocusRequester() }
     var lastTile by remember(origin) { mutableIntStateOf(-1) }
     var focusedTarget by remember { mutableIntStateOf(-1) }
@@ -184,7 +181,8 @@ internal fun MosaicScreen(
     val now by rememberGuideTime(channels)
     val failed = status?.failed == true
     val controlsVisible = overlaysVisible && !failed
-    val candidates = if (controlsVisible) occupied + listOf(SettingsTarget, PinTarget) else occupied
+    val buttons = if (controlsVisible) listOf(SettingsTarget, PinTarget) else emptyList()
+    val candidates = occupied + buttons
     val showFocusedProgram = !failed && overlaysVisible && focusedTarget in occupied
     val preferredTile = preferredStation?.let { name ->
         stations.indexOfFirst { it?.name() == name }.takeIf { it >= 0 }
@@ -221,9 +219,6 @@ internal fun MosaicScreen(
             } else if (focusedTarget == target) {
                 focusedTarget = -1
             }
-        }
-        .onGloballyPositioned {
-            centers[target] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
         }
 
     LaunchedEffect(origin, occupied, failed, controlsVisible) {
@@ -281,10 +276,10 @@ internal fun MosaicScreen(
             latestInput++
             val direction = ViewerDirection.fromKey(event.keyCode)
             if (handled || failed || direction == null ||
-                focusedTarget !in candidates || focusedTarget !in centers
+                focusedTarget !in candidates
             ) return@onPreviewKeyEvent handled
 
-            nearestFocus(centers, candidates, focusedTarget, direction)?.let { target ->
+            gridFocus(occupied, buttons, focusedTarget, direction)?.let { target ->
                 focusTargets[target].requestFocus()
             }
             true
