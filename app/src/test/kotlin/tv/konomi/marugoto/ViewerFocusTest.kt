@@ -1,33 +1,48 @@
 package tv.konomi.marugoto
 
-import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewerFocusTest {
-    private val centers = (0..8).associateWith { index ->
-        Offset(160f + 320f * (index % 3), 90f + 180f * (index / 3))
-    } + mapOf(9 to Offset(890f, 516f), 10 to Offset(936f, 516f))
+    private val buttons = listOf(9, 10)
 
     @Test
-    fun movesBetweenTheNearestVideoAndButtonsWithSevenStations() {
-        val visible = (0..6).toList() + listOf(9, 10)
-        assertEquals(9, nearestFocus(centers, visible, 5, ViewerDirection.DOWN))
-        assertEquals(5, nearestFocus(centers, visible, 9, ViewerDirection.UP))
-        assertEquals(5, nearestFocus(centers, visible, 10, ViewerDirection.UP))
-        assertEquals(10, nearestFocus(centers, visible, 9, ViewerDirection.RIGHT))
-        assertEquals(9, nearestFocus(centers, visible, 10, ViewerDirection.LEFT))
+    fun movesToTheButtonsInsteadOfDiagonalTilesWithSevenStations() {
+        val tiles = (0..6).toList()
+        // No diagonal jumps between the center tile and the bottom-left tile.
+        assertNull(gridFocus(tiles, buttons, 4, ViewerDirection.DOWN))
+        assertEquals(9, gridFocus(tiles, buttons, 6, ViewerDirection.RIGHT))
+        assertEquals(9, gridFocus(tiles, buttons, 5, ViewerDirection.DOWN))
+        assertEquals(5, gridFocus(tiles, buttons, 9, ViewerDirection.UP))
+        assertEquals(5, gridFocus(tiles, buttons, 10, ViewerDirection.UP))
+        assertEquals(6, gridFocus(tiles, buttons, 9, ViewerDirection.LEFT))
+        assertEquals(10, gridFocus(tiles, buttons, 9, ViewerDirection.RIGHT))
+        assertEquals(9, gridFocus(tiles, buttons, 10, ViewerDirection.LEFT))
+        assertNull(gridFocus(tiles, buttons, 10, ViewerDirection.RIGHT))
     }
 
     @Test
-    fun usesTheBottomRightTileWhenPresentAndIgnoresHiddenButtons() {
-        val all = centers.keys.sorted()
-        assertEquals(8, nearestFocus(centers, all, 5, ViewerDirection.DOWN))
-        assertEquals(9, nearestFocus(centers, all, 8, ViewerDirection.DOWN))
-        assertEquals(8, nearestFocus(centers, all, 9, ViewerDirection.UP))
-        assertNull(nearestFocus(centers, (0..8).toList(), 8, ViewerDirection.DOWN))
+    fun skipsEmptyTilesAlongTheRowOrColumn() {
+        val tiles = listOf(0, 2, 3, 4, 5, 6, 7)
+        assertEquals(2, gridFocus(tiles, buttons, 0, ViewerDirection.RIGHT))
+        assertEquals(0, gridFocus(tiles, buttons, 2, ViewerDirection.LEFT))
+        assertEquals(4, gridFocus(tiles, buttons, 7, ViewerDirection.UP))
+        assertNull(gridFocus(tiles, buttons, 4, ViewerDirection.UP))
+        assertEquals(9, gridFocus(tiles, buttons, 7, ViewerDirection.RIGHT))
+    }
+
+    @Test
+    fun putsTheButtonsBelowTheBottomRightTileWhenPresentAndIgnoresHiddenButtons() {
+        val all = (0..8).toList()
+        assertEquals(8, gridFocus(all, buttons, 5, ViewerDirection.DOWN))
+        assertEquals(9, gridFocus(all, buttons, 8, ViewerDirection.DOWN))
+        assertEquals(8, gridFocus(all, buttons, 9, ViewerDirection.UP))
+        assertNull(gridFocus(all, buttons, 9, ViewerDirection.LEFT))
+        assertNull(gridFocus(all, buttons, 8, ViewerDirection.RIGHT))
+        assertNull(gridFocus(all, emptyList(), 8, ViewerDirection.DOWN))
+        assertNull(gridFocus((0..6).toList(), emptyList(), 6, ViewerDirection.RIGHT))
     }
 
     @Test
