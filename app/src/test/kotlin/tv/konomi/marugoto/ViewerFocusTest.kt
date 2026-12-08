@@ -1,6 +1,7 @@
 package tv.konomi.marugoto
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,10 +79,13 @@ class ViewerFocusTest {
     }
 
     @Test
-    fun readsSavedZoomModes() {
-        assertEquals(ZoomMode.FOCUS, ZoomMode.fromKey("focus"))
-        assertEquals(ZoomMode.SELECTION, ZoomMode.fromKey("selection"))
-        assertNull(ZoomMode.fromKey(null))
-        assertNull(ZoomMode.fromKey("unknown"))
+    fun movesOldZoomSettingsToLongPressZoom() {
+        assertTrue(readLongPressZoom(true, "off", false))
+        assertFalse(readLongPressZoom(false, "focus", true))
+        assertFalse(readLongPressZoom(null, "off", true))
+        assertTrue(readLongPressZoom(null, "selection", false))
+        assertTrue(readLongPressZoom(null, "focus", false))
+        assertTrue(readLongPressZoom(null, null, true))
+        assertFalse(readLongPressZoom(null, null, false))
     }
 }

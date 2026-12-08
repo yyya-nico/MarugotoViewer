@@ -78,20 +78,21 @@ internal val ViewerColors = darkColorScheme(
 @Composable
 internal fun SettingsScreen(
     connection: Connection?,
-    zoomMode: ZoomMode,
-    onSave: (Connection, ZoomMode) -> Unit,
+    longPressZoom: Boolean,
+    onSave: (Connection, Boolean) -> Unit,
 ) {
     val firstRun = connection == null
     var ip by rememberSaveable { mutableStateOf(connection?.ip().orEmpty()) }
     var port by rememberSaveable { mutableStateOf((connection?.port() ?: Connection.DEFAULT_PORT).toString()) }
     var hd by rememberSaveable { mutableStateOf(connection?.quality() == Connection.Quality.HD) }
-    var zoom by rememberSaveable { mutableStateOf(zoomMode) }
+    var zoom by rememberSaveable { mutableStateOf(longPressZoom) }
     var error by rememberSaveable { mutableIntStateOf(0) }
     val ipFocus = remember { FocusRequester() }
     val portFocus = remember { FocusRequester() }
     val fullHdFocus = remember { FocusRequester() }
     val hdFocus = remember { FocusRequester() }
-    val zoomFocus = remember { ZoomMode.entries.associateWith { FocusRequester() } }
+    val zoomOffFocus = remember { FocusRequester() }
+    val zoomOnFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -170,7 +171,7 @@ internal fun SettingsScreen(
                             Connection.Quality.FULL_HD.label, !hd, { hd = false },
                             Modifier.focusRequester(fullHdFocus).focusProperties {
                                 up = portFocus
-                                down = zoomFocus.getValue(zoom)
+                                down = if (zoom) zoomOnFocus else zoomOffFocus
                                 right = hdFocus
                             },
                         )
@@ -178,7 +179,7 @@ internal fun SettingsScreen(
                             Connection.Quality.HD.label, hd, { hd = true },
                             Modifier.focusRequester(hdFocus).focusProperties {
                                 up = portFocus
-                                down = zoomFocus.getValue(zoom)
+                                down = if (zoom) zoomOnFocus else zoomOffFocus
                                 left = fullHdFocus
                             },
                         )
@@ -191,21 +192,25 @@ internal fun SettingsScreen(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val modes = ZoomMode.entries
-                        modes.forEachIndexed { index, mode ->
-                            ChoiceButton(
-                                stringResource(mode.label()), zoom == mode, { zoom = mode },
-                                Modifier.focusRequester(zoomFocus.getValue(mode)).focusProperties {
-                                    up = if (hd) hdFocus else fullHdFocus
-                                    down = saveFocus
-                                    modes.getOrNull(index - 1)?.let { left = zoomFocus.getValue(it) }
-                                    modes.getOrNull(index + 1)?.let { right = zoomFocus.getValue(it) }
-                                },
-                            )
-                        }
+                        ChoiceButton(
+                            stringResource(R.string.zoom_off), !zoom, { zoom = false },
+                            Modifier.focusRequester(zoomOffFocus).focusProperties {
+                                up = if (hd) hdFocus else fullHdFocus
+                                down = saveFocus
+                                right = zoomOnFocus
+                            },
+                        )
+                        ChoiceButton(
+                            stringResource(R.string.zoom_on), zoom, { zoom = true },
+                            Modifier.focusRequester(zoomOnFocus).focusProperties {
+                                up = if (hd) hdFocus else fullHdFocus
+                                down = saveFocus
+                                left = zoomOffFocus
+                            },
+                        )
                     }
                     Text(
-                        stringResource(zoom.description()),
+                        stringResource(if (zoom) R.string.zoom_on_description else R.string.zoom_off_description),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -223,7 +228,7 @@ internal fun SettingsScreen(
                     Button(
                         ::save,
                         Modifier.focusRequester(saveFocus).focusProperties {
-                            up = zoomFocus.getValue(zoom)
+                            up = if (zoom) zoomOnFocus else zoomOffFocus
                         },
                     ) {
                         Text(stringResource(if (firstRun) R.string.start_watching else R.string.close))
@@ -308,18 +313,6 @@ private fun AddressField(
             },
         )
     }
-}
-
-private fun ZoomMode.label(): Int = when (this) {
-    ZoomMode.OFF -> R.string.zoom_off
-    ZoomMode.SELECTION -> R.string.zoom_selection
-    ZoomMode.FOCUS -> R.string.zoom_focus
-}
-
-private fun ZoomMode.description(): Int = when (this) {
-    ZoomMode.OFF -> R.string.zoom_off_description
-    ZoomMode.SELECTION -> R.string.zoom_selection_description
-    ZoomMode.FOCUS -> R.string.zoom_focus_description
 }
 
 @Composable

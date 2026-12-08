@@ -4,22 +4,16 @@ import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
 
-/** How far the mosaic is magnified around the station being heard when zooming is turned on. */
+/** How far the mosaic is magnified around the zoomed station. */
 internal const val SelectionZoom = 1.5f
 
-/** When the mosaic is magnified. [key] is the value saved in the preferences. */
-internal enum class ZoomMode(val key: String) {
-    /** Never zoom. */
-    OFF("off"),
-    /** Zoom on the station being heard while it has focus; other tiles show the whole mosaic. */
-    SELECTION("selection"),
-    /** Stay zoomed while a station is heard and follow the focused tile; only silence zooms out. */
-    FOCUS("focus");
-
-    companion object {
-        fun fromKey(key: String?): ZoomMode? = entries.firstOrNull { it.key == key }
-    }
-}
+/**
+ * Reads whether holding the confirm key zooms the mosaic. [saved] is the current "longPressZoom"
+ * preference. Before it existed, zooming was chosen with [zoomMode] ("off", "selection" or "focus"),
+ * and before that with the [legacyZoom] switch; any zoom that was turned on keeps zooming available.
+ */
+internal fun readLongPressZoom(saved: Boolean?, zoomMode: String?, legacyZoom: Boolean): Boolean =
+    saved ?: zoomMode?.let { it != "off" } ?: legacyZoom
 
 internal enum class ViewerDirection(val horizontal: Boolean, val sign: Int) {
     LEFT(true, -1),

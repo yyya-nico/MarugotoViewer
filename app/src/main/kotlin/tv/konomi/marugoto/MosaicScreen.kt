@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +88,9 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.json.JSONException
 import java.io.IOException
@@ -157,7 +161,7 @@ internal fun MosaicScreen(
     selectedTile: Int,
     overlaysVisible: Boolean,
     pinned: Boolean,
-    zoomMode: ZoomMode,
+    longPressZoom: Boolean,
     status: PlaybackStatus?,
     onSelect: (MosaicPlayback.Station) -> Unit,
     onSettings: () -> Unit,
@@ -172,10 +176,12 @@ internal fun MosaicScreen(
     var latestInput by remember { mutableIntStateOf(0) }
     var programDetails by remember { mutableStateOf(false) }
     var mainBarVisible by remember { mutableStateOf(true) }
-    // Set while a confirm key press only brought the zoomed station's bar back, so its repeats and
-    // release do not also click the tile (which would deselect the station).
-    var confirmRevealsBar by remember { mutableStateOf(false) }
     var initialFocusPlaced by remember(origin) { mutableStateOf(false) }
+    // Whether the mosaic is magnified, toggled by holding the confirm key on a station's tile.
+    var zoomed by remember { mutableStateOf(false) }
+    // The confirm key press on a tile that is still held while long-press zooming is on.
+    var confirmPress by remember { mutableStateOf<ConfirmPress?>(null) }
+    val scope = rememberCoroutineScope()
     val occupied = remember(stations) { stations.indices.filter { stations[it] != null } }
     val channels = remember(stations, guide) { stations.map { station -> guide[station?.name()] } }
     val now by rememberGuideTime(channels)
@@ -190,22 +196,18 @@ internal fun MosaicScreen(
     val firstTile = preferredTile ?: selectedTile.takeIf { it in occupied } ?: occupied.firstOrNull()
     val returnTile = lastTile.takeIf { it in occupied } ?: firstTile
     val returnFocus = returnTile?.let { focusTargets[it] }
-    // Magnify the station being heard while it (or a control button) has focus. Moving to another
-    // tile shows the whole mosaic again so its focus outline is never off screen.
-    // In the focus mode the zoom stays while a station is heard and moves with the focused tile.
-    val zoomTile = selectedTile.takeIf {
-        !failed && it in occupied && when (zoomMode) {
-            ZoomMode.OFF -> false
-            ZoomMode.SELECTION -> focusedTarget == it || focusedTarget !in occupied
-            ZoomMode.FOCUS -> true
-        }
+    // While zoomed, the focused tile is magnified and the zoom moves with the focus, so the focus
+    // outline is never off screen. On the control buttons the last focused tile stays magnified.
+    val zoomTile = if (longPressZoom && zoomed && !failed) {
+        focusedTarget.takeIf { it in occupied } ?: lastTile.takeIf { it in occupied }
+    } else {
+        null
     }
-    val zoomTarget = if (zoomMode == ZoomMode.FOCUS && focusedTarget in occupied) focusedTarget else zoomTile
     val zoomScale by animateFloatAsState(
         if (zoomTile != null) SelectionZoom else 1f, tween(280), label = "Selection zoom",
     )
     var zoomOrigin by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
-    if (zoomTarget != null) zoomOrigin = zoomPivot(quality, zoomTarget)
+    if (zoomTile != null) zoomOrigin = zoomPivot(quality, zoomTile)
     val zoomOriginX by animateFloatAsState(zoomOrigin.x, tween(280), label = "Selection zoom X")
     val zoomOriginY by animateFloatAsState(zoomOrigin.y, tween(280), label = "Selection zoom Y")
 
@@ -254,22 +256,45 @@ internal fun MosaicScreen(
     Box(
         Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
             val event = it.nativeKeyEvent
-            val handled = onKey(event)
-            if (isConfirmKey(event.keyCode) && !handled) {
-                if (confirmRevealsBar) {
-                    if (event.action == KeyEvent.ACTION_UP) confirmRevealsBar = false
-                    return@onPreviewKeyEvent true
-                }
-                // The first confirm on the station being heard only shows its hidden top bar again;
-                // confirming while the bar is shown deselects the station as usual.
-                if (event.action == KeyEvent.ACTION_DOWN && overlaysVisible && !mainBarVisible &&
-                    zoomTile != null && focusedTarget == zoomTile
-                ) {
-                    confirmRevealsBar = true
+            // Holding the confirm key on a tile zooms in or out. A short press still acts on release.
+            if (longPressZoom && isConfirmKey(event.keyCode) && !failed) {
+                val press = confirmPress
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && focusedTarget in occupied) {
+                    // A short press that brings hidden overlays back, or the zoomed station's hidden top
+                    // bar, only does that; once the bar is shown, a short press selects as usual.
+                    val handled = onKey(event)
+                    val revealsBar = !handled && overlaysVisible && !mainBarVisible &&
+                        zoomTile != null && focusedTarget == zoomTile
+                    press?.timer?.cancel()
+                    val started = ConfirmPress(focusedTarget, revealOnly = handled || revealsBar)
+                    // The OS long-press timeout decides when holding the key counts as a long press.
+                    started.timer = scope.launch {
+                        delay(ViewConfiguration.getLongPressTimeout().toLong())
+                        started.longPressed = true
+                        zoomed = !zoomed
+                        latestInput++
+                    }
+                    confirmPress = started
                     latestInput++
                     return@onPreviewKeyEvent true
                 }
+                if (press != null) {
+                    // Repeats while the key is held keep the overlays shown; nothing else happens.
+                    onKey(event)
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        latestInput++
+                    } else if (event.action == KeyEvent.ACTION_UP) {
+                        confirmPress = null
+                        press.timer?.cancel()
+                        // Letting go after a long press never also selects or deselects the station.
+                        if (!press.longPressed && !press.revealOnly) {
+                            stations.getOrNull(press.tile)?.let(onSelect)
+                        }
+                    }
+                    return@onPreviewKeyEvent true
+                }
             }
+            val handled = onKey(event)
             if (event.action != KeyEvent.ACTION_DOWN || !isViewerKey(event.keyCode)) {
                 return@onPreviewKeyEvent handled
             }
@@ -301,7 +326,7 @@ internal fun MosaicScreen(
                 ContentFrame(
                     player = player,
                     modifier = Modifier.fillMaxSize(),
-                    surfaceType = if (zoomMode != ZoomMode.OFF) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                    surfaceType = if (longPressZoom) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                 )
                 // Logos, titles and outlines are drawn inside the zoomed layer. Shrinking the density by
                 // the zoom keeps them at their usual size on screen instead of growing 1.5x with the video.
@@ -361,6 +386,15 @@ internal fun MosaicScreen(
         }
         if (status != null) PlaybackMessage(status, retryFocus, onRetry, onSettings)
     }
+}
+
+/**
+ * A confirm key press on [tile] while long-press zooming is on. [revealOnly] is set when releasing it
+ * early only brings back hidden overlays, and [timer] zooms in or out once the press lasts long enough.
+ */
+private class ConfirmPress(val tile: Int, val revealOnly: Boolean) {
+    var timer: Job? = null
+    var longPressed = false
 }
 
 @Composable
