@@ -24,13 +24,6 @@
     <string name="zoom_off_description">拡大せずに9局すべてを表示します。</string>
     <string name="zoom_selection_description">音声を再生している局にフォーカスがある間、その局を1.5倍に拡大します。</string>
     <string name="zoom_focus_description">音声を再生している間は1.5倍に拡大したまま、フォーカスした局に合わせて表示を移動します。選択を解除すると全体表示に戻ります。</string>
-    <string name="surface_reset_label">描画のやり直し方法（検証用）</string>
-    <string name="surface_reset_description">拡大表示のオン/オフを切り替えたときに映像を描画し直す方法です。</string>
-    <string name="surface_reset_reload">再読み込み</string>
-    <string name="surface_reset_track">トラック切替</string>
-    <string name="surface_reset_seek">シーク</string>
-    <string name="surface_reset_none">何もしない</string>
-    <string name="surface_reset_done">映像を描画し直しました（%1$s）</string>
     <string name="start_watching">視聴を開始</string>
     <string name="save">保存</string>
     <string name="cancel">キャンセル</string>

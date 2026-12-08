@@ -109,11 +109,6 @@ final class MosaicPlayback implements Player.Listener {
         handler.postDelayed(restoreVideoTrack, 1_000);
     }
 
-    /** Seeks to the current position, which flushes the decoders and loads the buffer again. */
-    void resetBySeek() {
-        player.seekTo(player.getCurrentPosition());
-    }
-
     private void restoreVideoTrack() {
         handler.removeCallbacks(restoreVideoTrack);
         if (!videoTrackOff) return;

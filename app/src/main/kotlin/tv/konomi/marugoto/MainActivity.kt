@@ -7,7 +7,6 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -44,9 +43,8 @@ class MainActivity : ComponentActivity() {
     private var status by mutableStateOf<PlaybackStatus?>(null)
     private var pinned by mutableStateOf(true)
     private var zoomMode by mutableStateOf(ZoomMode.OFF)
-    private var surfaceReset = SurfaceReset.RELOAD
-    // Set when zooming was turned on; applied once the new TextureView reports its size.
-    private var pendingSurfaceReset: SurfaceReset? = null
+    // Set when zooming was turned on; the video decoder is reset once the new TextureView reports its size.
+    private var videoResetPending = false
     private var overlaysVisible by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
     private var active by mutableStateOf(false)
@@ -64,19 +62,9 @@ class MainActivity : ComponentActivity() {
         override fun onPlaybackError(error: PlaybackException) = handlePlaybackError(error)
 
         override fun onSurfaceSizeChanged(width: Int, height: Int) {
-            if (width <= 0 || height <= 0) return
-            val method = pendingSurfaceReset ?: return
-            pendingSurfaceReset = null
-            val current = playback ?: return
-            Log.i(TAG, "Redrawing the video by ${method.key} on a ${width}x$height surface")
-            when (method) {
-                SurfaceReset.TRACK -> current.resetVideoTrack()
-                SurfaceReset.SEEK -> current.resetBySeek()
-                SurfaceReset.RELOAD, SurfaceReset.NONE -> Unit
-            }
-            Toast.makeText(
-                this@MainActivity, getString(R.string.surface_reset_done, getString(method.label)), Toast.LENGTH_SHORT,
-            ).show()
+            if (width <= 0 || height <= 0 || !videoResetPending) return
+            videoResetPending = false
+            playback?.resetVideoTrack()
         }
     }
 
@@ -102,7 +90,6 @@ class MainActivity : ComponentActivity() {
         // "zoom" was an on/off switch for the selection zoom before the focus mode was added.
         zoomMode = ZoomMode.fromKey(preferences.getString("zoomMode", null))
             ?: if (preferences.getBoolean("zoom", false)) ZoomMode.SELECTION else ZoomMode.OFF
-        surfaceReset = SurfaceReset.fromKey(preferences.getString("surfaceReset", null))
         settingsOpen = connection == null || savedInstanceState?.getBoolean("settingsOpen") == true
         setContent {
             MaterialTheme(colorScheme = ViewerColors) {
@@ -110,7 +97,7 @@ class MainActivity : ComponentActivity() {
                 val guide by rememberProgramGuide(origin, active && !settingsOpen)
                 if (settingsOpen) {
                     BackHandler(enabled = connection != null, onBack = ::closeSettings)
-                    SettingsScreen(connection, zoomMode, surfaceReset, ::saveSettings, ::closeSettings)
+                    SettingsScreen(connection, zoomMode, ::saveSettings, ::closeSettings)
                 } else {
                     MosaicScreen(
                         player = player,
@@ -165,29 +152,23 @@ class MainActivity : ComponentActivity() {
         if (playback == null) retryPlayback()
     }
 
-    private fun saveSettings(updated: Connection, zoom: ZoomMode, reset: SurfaceReset) {
+    private fun saveSettings(updated: Connection, zoom: ZoomMode) {
         val changed = updated != connection
-        // Turning zooming on or off swaps the video between a SurfaceView and a TextureView. Swapping the
-        // surface under a running decoder leaves the picture broken until the next key frame, so the
-        // stream is loaded again from scratch instead.
-        val surfaceChanged = (zoom == ZoomMode.OFF) != (zoomMode == ZoomMode.OFF)
-        // Only moving onto the TextureView broke the picture, so the lighter methods under test run then.
-        val toTexture = zoomMode == ZoomMode.OFF && zoom != ZoomMode.OFF
+        // Turning zooming on moves the video from a SurfaceView to a TextureView. Moving a running decoder
+        // onto the TextureView sometimes leaves the picture repeating a few old frames, so the video
+        // decoder alone is created again once the TextureView is ready. The stream and audio keep going.
+        videoResetPending = zoomMode == ZoomMode.OFF && zoom != ZoomMode.OFF
         connection = updated
         zoomMode = zoom
-        surfaceReset = reset
-        pendingSurfaceReset = reset.takeIf { toTexture && it != SurfaceReset.RELOAD }
         preferences.edit {
             putString("ip", updated.ip())
             putInt("port", updated.port())
             putString("quality", updated.quality().label)
             putString("zoomMode", zoom.key)
-            putString("surfaceReset", reset.key)
             remove("zoom")
         }
         settingsOpen = false
-        val reload = surfaceChanged && reset == SurfaceReset.RELOAD
-        if (changed || reload || !ready || playback == null) retryPlayback()
+        if (changed || !ready || playback == null) retryPlayback()
         else revealOverlays()
     }
 
@@ -219,7 +200,7 @@ class MainActivity : ComponentActivity() {
         val current = connection ?: return
         if (!active) return
         releasePlayback()
-        pendingSurfaceReset = null
+        videoResetPending = false
         ready = false
         stations = emptyList()
         selectedTile = -1
