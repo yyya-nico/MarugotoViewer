@@ -1,5 +1,6 @@
 package tv.konomi.marugoto
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -58,7 +59,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
 
@@ -80,7 +80,6 @@ internal fun SettingsScreen(
     connection: Connection?,
     zoomMode: ZoomMode,
     onSave: (Connection, ZoomMode) -> Unit,
-    onCancel: () -> Unit,
 ) {
     val firstRun = connection == null
     var ip by rememberSaveable { mutableStateOf(connection?.ip().orEmpty()) }
@@ -124,6 +123,9 @@ internal fun SettingsScreen(
             }
         }
     }
+    // Closing the settings always keeps what was chosen, so Back saves just like the close button.
+    // Before the first connection there is nothing to go back to, and Back leaves the app as before.
+    BackHandler(enabled = !firstRun, onBack = ::save)
 
     BoxWithConstraints(
         Modifier.fillMaxSize().background(SettingsBackground).imePadding()
@@ -218,19 +220,13 @@ internal fun SettingsScreen(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 ) {
-                    if (!firstRun) {
-                        OutlinedButton(onClick = {
-                            keyboard?.hide()
-                            onCancel()
-                        }) { Text(stringResource(R.string.cancel)) }
-                    }
                     Button(
                         ::save,
                         Modifier.focusRequester(saveFocus).focusProperties {
                             up = zoomFocus.getValue(zoom)
                         },
                     ) {
-                        Text(stringResource(if (firstRun) R.string.start_watching else R.string.save))
+                        Text(stringResource(if (firstRun) R.string.start_watching else R.string.close))
                     }
                 }
             }
