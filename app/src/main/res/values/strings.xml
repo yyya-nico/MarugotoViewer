@@ -21,7 +21,7 @@
     <string name="zoom_off">オフ</string>
     <string name="zoom_on">オン</string>
     <string name="zoom_off_description">1倍表示のみで、切り替えできません。</string>
-    <string name="zoom_on_description">1倍表示と1.5倍表示が切り替えできます。</string>
+    <string name="zoom_on_description">1倍表示と1.5倍表示が切り替えできます。端末によっては動作が重くなります。</string>
     <string name="start_watching">視聴を開始</string>
     <string name="close">閉じる</string>
     <string name="invalid_ip">IPv4アドレスを入力してください。</string>

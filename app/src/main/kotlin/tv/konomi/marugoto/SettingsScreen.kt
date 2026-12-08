@@ -213,6 +213,8 @@ internal fun SettingsScreen(
                         stringResource(if (zoom) R.string.zoom_on_description else R.string.zoom_off_description),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
+                        // The "on" text wraps to two lines; reserve them for both so the button below stays put.
+                        minLines = 2,
                     )
                 }
                 if (error != 0) {
