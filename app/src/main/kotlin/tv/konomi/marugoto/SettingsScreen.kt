@@ -32,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -211,13 +209,10 @@ internal fun SettingsScreen(
                             },
                         )
                     }
-                    // Only the on setting needs explaining; off simply never zooms. The line keeps its
-                    // space while hidden so the close button below does not move when switching.
                     Text(
-                        stringResource(R.string.zoom_on_description),
+                        stringResource(if (zoom) R.string.zoom_on_description else R.string.zoom_off_description),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = if (zoom) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
                     )
                 }
                 if (error != 0) {
