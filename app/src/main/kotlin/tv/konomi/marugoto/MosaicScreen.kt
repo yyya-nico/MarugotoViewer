@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -81,7 +82,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
@@ -295,6 +295,30 @@ internal fun MosaicScreen(
             Modifier.aspectRatio(16f / 9f).clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
+            // The video always plays on a SurfaceView, whatever the zoom mode. A TextureView is drawn by
+            // the app's own UI thread and GPU, which on TV hardware makes the picture judder and break up
+            // (most of all while zooming). A SurfaceView ignores graphicsLayer scaling, so instead of
+            // scaling it, it is laid out 1.5x larger and moved so it matches the zoomed layer below.
+            ContentFrame(
+                player = player,
+                modifier = Modifier.layout { measurable, constraints ->
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
+                    val scale = zoomScale
+                    // graphicsLayer maps x to origin + (x - origin) * scale, so the frame starts at
+                    // origin * (1 - scale) and is scale times as large.
+                    val placeable = measurable.measure(
+                        Constraints.fixed((width * scale).roundToInt(), (height * scale).roundToInt()),
+                    )
+                    layout(width, height) {
+                        placeable.place(
+                            (width * zoomOriginX * (1f - scale)).roundToInt(),
+                            (height * zoomOriginY * (1f - scale)).roundToInt(),
+                        )
+                    }
+                },
+                surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+            )
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     scaleX = zoomScale
@@ -302,12 +326,6 @@ internal fun MosaicScreen(
                     transformOrigin = TransformOrigin(zoomOriginX, zoomOriginY)
                 },
             ) {
-                // A SurfaceView ignores graphicsLayer scaling, so zooming needs a TextureView.
-                ContentFrame(
-                    player = player,
-                    modifier = Modifier.fillMaxSize(),
-                    surfaceType = if (zoomMode != ZoomMode.OFF) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                )
                 // Logos, titles and outlines are drawn inside the zoomed layer. Shrinking the density by
                 // the zoom keeps them at their usual size on screen instead of growing 1.5x with the video.
                 val density = LocalDensity.current
