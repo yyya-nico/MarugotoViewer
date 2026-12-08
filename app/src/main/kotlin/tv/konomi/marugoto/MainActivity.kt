@@ -41,8 +41,8 @@ class MainActivity : ComponentActivity() {
     private var selectedTile by mutableIntStateOf(-1)
     private var status by mutableStateOf<PlaybackStatus?>(null)
     private var pinned by mutableStateOf(true)
-    private var zoomMode by mutableStateOf(ZoomMode.OFF)
-    // Set when zooming was turned on; the video decoder is reset once the new TextureView reports its size.
+    private var longPressZoom by mutableStateOf(false)
+    // Set when long-press zooming was turned on; the video decoder is reset once the new TextureView reports its size.
     private var videoResetPending = false
     private var overlaysVisible by mutableStateOf(true)
     private var settingsOpen by mutableStateOf(false)
@@ -86,16 +86,18 @@ class MainActivity : ComponentActivity() {
             connection = Connection(ip, preferences.getInt("port", Connection.DEFAULT_PORT), quality)
         }
         pinned = preferences.getBoolean("pinned", true)
-        // "zoom" was an on/off switch for the selection zoom before the focus mode was added.
-        zoomMode = ZoomMode.fromKey(preferences.getString("zoomMode", null))
-            ?: if (preferences.getBoolean("zoom", false)) ZoomMode.SELECTION else ZoomMode.OFF
+        longPressZoom = readLongPressZoom(
+            if (preferences.contains("longPressZoom")) preferences.getBoolean("longPressZoom", false) else null,
+            preferences.getString("zoomMode", null),
+            preferences.getBoolean("zoom", false),
+        )
         settingsOpen = connection == null || savedInstanceState?.getBoolean("settingsOpen") == true
         setContent {
             MaterialTheme(colorScheme = ViewerColors) {
                 val origin = connection?.origin()
                 val guide by rememberProgramGuide(origin, active && !settingsOpen)
                 if (settingsOpen) {
-                    SettingsScreen(connection, zoomMode, ::saveSettings)
+                    SettingsScreen(connection, longPressZoom, ::saveSettings)
                 } else {
                     MosaicScreen(
                         player = player,
@@ -107,7 +109,7 @@ class MainActivity : ComponentActivity() {
                         selectedTile = selectedTile,
                         overlaysVisible = overlaysVisible,
                         pinned = pinned,
-                        zoomMode = zoomMode,
+                        longPressZoom = longPressZoom,
                         status = status,
                         onSelect = ::selectStation,
                         onSettings = ::openSettings,
@@ -144,26 +146,27 @@ class MainActivity : ComponentActivity() {
         revealOverlays()
     }
 
-    private fun saveSettings(updated: Connection, zoom: ZoomMode) {
+    private fun saveSettings(updated: Connection, zoom: Boolean) {
         // Closing without changing anything just goes back to the viewer, leaving the stream as it is.
-        if (updated == connection && zoom == zoomMode) {
+        if (updated == connection && zoom == longPressZoom) {
             settingsOpen = false
             revealOverlays()
             if (playback == null) retryPlayback()
             return
         }
         val changed = updated != connection
-        // Turning zooming on moves the video from a SurfaceView to a TextureView. Moving a running decoder
+        // Turning long-press zooming on moves the video from a SurfaceView to a TextureView. Moving a running decoder
         // onto the TextureView sometimes leaves the picture repeating a few old frames, so the video
         // decoder alone is created again once the TextureView is ready. The stream and audio keep going.
-        videoResetPending = zoomMode == ZoomMode.OFF && zoom != ZoomMode.OFF
+        videoResetPending = !longPressZoom && zoom
         connection = updated
-        zoomMode = zoom
+        longPressZoom = zoom
         preferences.edit {
             putString("ip", updated.ip())
             putInt("port", updated.port())
             putString("quality", updated.quality().label)
-            putString("zoomMode", zoom.key)
+            putBoolean("longPressZoom", zoom)
+            remove("zoomMode")
             remove("zoom")
         }
         settingsOpen = false
