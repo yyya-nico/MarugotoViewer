@@ -79,7 +79,8 @@ internal val ViewerColors = darkColorScheme(
 internal fun SettingsScreen(
     connection: Connection?,
     zoomMode: ZoomMode,
-    onSave: (Connection, ZoomMode) -> Unit,
+    surfaceReset: SurfaceReset,
+    onSave: (Connection, ZoomMode, SurfaceReset) -> Unit,
     onCancel: () -> Unit,
 ) {
     val firstRun = connection == null
@@ -87,12 +88,14 @@ internal fun SettingsScreen(
     var port by rememberSaveable { mutableStateOf((connection?.port() ?: Connection.DEFAULT_PORT).toString()) }
     var hd by rememberSaveable { mutableStateOf(connection?.quality() == Connection.Quality.HD) }
     var zoom by rememberSaveable { mutableStateOf(zoomMode) }
+    var reset by rememberSaveable { mutableStateOf(surfaceReset) }
     var error by rememberSaveable { mutableIntStateOf(0) }
     val ipFocus = remember { FocusRequester() }
     val portFocus = remember { FocusRequester() }
     val fullHdFocus = remember { FocusRequester() }
     val hdFocus = remember { FocusRequester() }
     val zoomFocus = remember { ZoomMode.entries.associateWith { FocusRequester() } }
+    val resetFocus = remember { SurfaceReset.entries.associateWith { FocusRequester() } }
     val saveFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -120,7 +123,7 @@ internal fun SettingsScreen(
             }
             else -> {
                 keyboard?.hide()
-                onSave(Connection(address, number, if (hd) Connection.Quality.HD else Connection.Quality.FULL_HD), zoom)
+                onSave(Connection(address, number, if (hd) Connection.Quality.HD else Connection.Quality.FULL_HD), zoom, reset)
             }
         }
     }
@@ -195,7 +198,7 @@ internal fun SettingsScreen(
                                 stringResource(mode.label()), zoom == mode, { zoom = mode },
                                 Modifier.focusRequester(zoomFocus.getValue(mode)).focusProperties {
                                     up = if (hd) hdFocus else fullHdFocus
-                                    down = saveFocus
+                                    down = resetFocus.getValue(reset)
                                     modes.getOrNull(index - 1)?.let { left = zoomFocus.getValue(it) }
                                     modes.getOrNull(index + 1)?.let { right = zoomFocus.getValue(it) }
                                 },
@@ -204,6 +207,32 @@ internal fun SettingsScreen(
                     }
                     Text(
                         stringResource(zoom.description()),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.surface_reset_label),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val methods = SurfaceReset.entries
+                        methods.forEachIndexed { index, method ->
+                            ChoiceButton(
+                                stringResource(method.label), reset == method, { reset = method },
+                                Modifier.focusRequester(resetFocus.getValue(method)).focusProperties {
+                                    up = zoomFocus.getValue(zoom)
+                                    down = saveFocus
+                                    methods.getOrNull(index - 1)?.let { left = resetFocus.getValue(it) }
+                                    methods.getOrNull(index + 1)?.let { right = resetFocus.getValue(it) }
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.surface_reset_description),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -227,7 +256,7 @@ internal fun SettingsScreen(
                     Button(
                         ::save,
                         Modifier.focusRequester(saveFocus).focusProperties {
-                            up = zoomFocus.getValue(zoom)
+                            up = resetFocus.getValue(reset)
                         },
                     ) {
                         Text(stringResource(if (firstRun) R.string.start_watching else R.string.save))
